@@ -1,0 +1,129 @@
+================================================================
+MINNOW AGENT — CUSTOMER INSTALLATION
+================================================================
+Everything runs on YOUR server. Captures stay on your server,
+encrypted. I only checks your license.
+
+You need before you start:
+  - A VPS: Ubuntu 22.04 or 24.04, root SSH access, 1 vCPU / 2 GB RAM
+  - A domain you own (e.g. yourdomain.com)
+  - Your license key (from your me)
+  - About 15 minutes
+
+----------------------------------------------------------------
+STEP 1 — Put your domain on Cloudflare (DNS ONLY — required)
+----------------------------------------------------------------
+Your domain's DNS must be hosted on Cloudflare with the record in
+"DNS only" mode (grey cloud). Do NOT enable the orange-cloud proxy:
+the agent terminates TLS and enforces the human-check gate itself,
+and the proxy breaks both (plus it hides your visitors' real IPs
+from your own dashboard).
+
+  1. Sign in at https://dash.cloudflare.com (free account)
+     -> Add site -> enter your domain -> Free plan.
+  2. Cloudflare gives you 2 nameservers (e.g. lara.ns.cloudflare.com).
+     At your domain registrar, replace the existing nameservers with
+     those two. Wait until Cloudflare marks the site Active
+     (usually a few minutes).
+  3. Cloudflare -> DNS -> Records -> Add record:
+        Type:  A
+        Name:  lure            (or the subdomain you want)
+        IPv4:  <your VPS IP>
+        Proxy status:  DNS only (grey cloud)   <- REQUIRED
+  4. Your lure hostname is now:  lure.yourdomain.com
+
+----------------------------------------------------------------
+STEP 2 — TLS certificate for the lure hostname
+----------------------------------------------------------------
+On your VPS, as root:
+
+  apt update && apt install -y certbot
+  certbot certonly --standalone -d lure.yourdomain.com \
+      --agree-tos -m you@yourdomain.com --no-eff-email
+
+This writes:
+  /etc/letsencrypt/live/lure.yourdomain.com/fullchain.pem
+  /etc/letsencrypt/live/lure.yourdomain.com/privkey.pem
+
+Port 80 must be free while the certificate is issued. Renewal is
+automatic (certbot installs a timer).
+
+----------------------------------------------------------------
+STEP 3 — Cloudflare Turnstile (human check in front of your lure)
+----------------------------------------------------------------
+Every visitor must pass a Cloudflare human check before reaching
+your lure — bots, scanners, and link-preview crawlers never see it.
+
+  1. https://dash.cloudflare.com -> Turnstile -> Add site.
+  2. Hostname: lure.yourdomain.com     Widget mode: Managed.
+  3. Copy the Site Key and the Secret Key (the wizard asks for them).
+
+----------------------------------------------------------------
+STEP 4 — One-command install
+----------------------------------------------------------------
+On your VPS, as root:
+
+  curl -fsSL https://github.com/REPO-HERE/releases/latest/download/install.sh | sh
+
+The wizard asks, in order:
+  Your public domain            ->  lure.yourdomain.com
+  Listen address                ->  :443   (just press Enter)
+  TLS certificate file          ->  /etc/letsencrypt/live/lure.yourdomain.com/fullchain.pem
+  TLS private key file          ->  /etc/letsencrypt/live/lure.yourdomain.com/privkey.pem
+  License key                   ->  your license key
+  Turnstile site key + secret   ->  from step 3
+
+Then install it as a service (starts on boot, restarts on crash):
+
+  minnow-node service-install
+
+----------------------------------------------------------------
+STEP 5 — First campaign
+----------------------------------------------------------------
+  1. Open  https://lure.yourdomain.com/console  and enter your
+     license key.
+  2. Generate a lure URL: pick the base path (each option explains
+     what it accepts), optionally add a campaign tag, Generate.
+  3. Optional: append /victim@example.com to the end of the URL —
+     the sign-in page then arrives with the email pre-filled and
+     the target appears in your dashboard with that identity.
+  4. Send the URL. Targets appear in your dashboard with
+     credentials, cookies, and tokens (~15 s sync). Use replay or
+     export for session takeover.
+
+----------------------------------------------------------------
+VERIFY IT WORKS
+----------------------------------------------------------------
+  - https://lure.yourdomain.com/  shows a "Security check" page
+    (the Turnstile human check).
+  - After the check you reach the sign-in page.
+  - Your console shows the visit within ~15 seconds.
+
+----------------------------------------------------------------
+TROUBLESHOOTING
+----------------------------------------------------------------
+  Turnstile widget shows an error (e.g. 110200):
+      The hostname is missing in your Turnstile site settings.
+      Cloudflare -> Turnstile -> your site -> Settings -> Hostnames
+      -> add lure.yourdomain.com.
+
+  certbot fails:
+      DNS not propagated yet or the record is proxied (orange).
+      Check:  dig +short lure.yourdomain.com   -> must return your
+      VPS IP, and the record must be DNS only (grey cloud).
+
+  Console unreachable:
+      ufw allow 443/tcp   (and 80/tcp for certificate renewals).
+
+  "license invalid" at the console:
+      Key mistyped, expired, or revoked — contact your operator.
+
+  "Security check" page loops or says temporarily unavailable:
+      Your node cannot reach Cloudflare; check outbound HTTPS, or
+      remove turnstile_site_key/turnstile_secret from
+      /var/lib/minnow/minnow-node.conf and restart to lift the gate
+      temporarily.
+
+----------------------------------------------------------------
+Support: (contact me ).
+================================================================
