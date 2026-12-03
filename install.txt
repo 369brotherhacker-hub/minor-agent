@@ -38,8 +38,9 @@ STEP 2 — TLS certificate for the lure hostname
 On your VPS, as root:
 
   apt update && apt install -y certbot
-  certbot certonly --standalone -d lure.yourdomain.com \
-      --agree-tos -m you@yourdomain.com --no-eff-email
+  certbot certonly --standalone -d lure.yourdomain.com --agree-tos -m you@yourdomain.com --no-eff-email
+
+  (one line — paste it whole; replace the domain and the email)
 
 This writes:
   /etc/letsencrypt/live/lure.yourdomain.com/fullchain.pem
