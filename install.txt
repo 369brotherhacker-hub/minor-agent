@@ -80,9 +80,14 @@ The wizard asks, in order:
   License key                   ->  your license key
   Turnstile site key + secret   ->  from step 3
 
-Then install it as a service (starts on boot, restarts on crash):
+When the wizard finishes it offers:
 
-  minnow-node service-install
+  Install and start the systemd service now? [Y/n]
+
+Press Enter (yes). The service keeps the node running across logouts,
+crashes, and reboots. If you skip it, the node runs only in your terminal
+and STOPS the moment you close the window — run
+`minnow-node service-install` later to make it permanent.
 
 ----------------------------------------------------------------
 STEP 5 — First campaign
