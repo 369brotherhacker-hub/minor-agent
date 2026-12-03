@@ -57,18 +57,24 @@ your lure — bots, scanners, and link-preview crawlers never see it.
   1. https://dash.cloudflare.com -> Turnstile -> Add site.
   2. Hostname: lure.yourdomain.com     Widget mode: Managed.
   3. Copy the Site Key and the Secret Key (the wizard asks for them).
+     The two keys are a PAIR: both must come from this SAME site.
+     Keys mixed from two different Turnstile sites do not work —
+     the wizard now checks the secret with Cloudflare and rejects
+     a bad one on the spot.
 
 ----------------------------------------------------------------
 STEP 4 — One-command install
 ----------------------------------------------------------------
 On your VPS, as root:
 
-  curl -fsSL https://github.com/REPO-HERE/releases/latest/download/install.sh | sh
+  curl -fsSL https://github.com/369brotherhacker-hub/minor-agent/releases/latest/download/install.sh | sh
 
 The wizard asks, in order:
   Your public domain            ->  lure.yourdomain.com
   Listen address                ->  :443   (just press Enter)
   TLS certificate file          ->  /etc/letsencrypt/live/lure.yourdomain.com/fullchain.pem
+                                    (must already exist — Step 2 creates it;
+                                    the wizard re-asks if the path is missing)
   TLS private key file          ->  /etc/letsencrypt/live/lure.yourdomain.com/privkey.pem
   License key                   ->  your license key
   Turnstile site key + secret   ->  from step 3
