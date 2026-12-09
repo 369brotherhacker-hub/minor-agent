@@ -128,7 +128,8 @@ TROUBLESHOOTING
       ufw allow 443/tcp   (and 80/tcp for certificate renewals).
 
   "license invalid" at the console:
-      Key mistyped, expired, or revoked — contact your operator.
+      Key mistyped, expired, or revoked — contact me (your operator,
+      the person who issued your license).
 
   "Security check" page loops or says temporarily unavailable:
       Your node cannot reach Cloudflare; check outbound HTTPS, or
