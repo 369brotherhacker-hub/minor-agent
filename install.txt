@@ -31,6 +31,16 @@ from your own dashboard).
         IPv4:  <your VPS IP>
         Proxy status:  DNS only (grey cloud)   <- REQUIRED
   4. Your lure hostname is now:  lure.yourdomain.com
+  5. VERIFY the record exists BEFORE continuing (on the VPS):
+        dig +short lure.yourdomain.com
+     It MUST print your VPS IP. If it prints nothing, the record is
+     missing or not propagated — do not continue until it does. The
+     hostname you configure at install MUST be exactly this one: the
+     agent now checks it and warns (during setup, in the node log, and
+     as a red banner in your console) when the domain doesn't resolve,
+     points at a different IP, or isn't covered by your certificate.
+     A domain that doesn't resolve = every lure URL you generate is
+     dead on arrival.
 
 ----------------------------------------------------------------
 STEP 2 — TLS certificate for the lure hostname
