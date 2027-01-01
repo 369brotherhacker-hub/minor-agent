@@ -1,0 +1,420 @@
+MINNOW — CUSTOMER CONSOLE GUIDE
+================================
+This guide ships with your Minnow agent. A copy lives in your agent data
+directory (CUSTOMER_GUIDE.txt), and the same text is served by your node at:
+    https://<your-domain>/console/help
+(also linked as "guide" in the console header)
+
+
+1. WHAT YOU ARE LOOKING AT
+--------------------------
+Your node relays a target sign-in page through YOUR domain and captures what
+targets submit. The console at https://<your-domain>/console/ is your
+dashboard: generate lure URLs, watch targets arrive live, and inspect each
+target's credentials, session, and activity.
+
+Login: paste the license key I issued you. Sessions last 12 hours;
+log in again with the same key anytime. If the license expires or is
+revoked, ask me for a new key.
+
+
+2. GENERATING A LURE URL
+------------------------
+Generate lure URL section:
+
+  Base path     Which sign-in entry point the URL points at. Each base shows
+                a hint explaining what it accepts (any account vs work/school
+                only vs legacy protocol). Pick the one that matches your
+                engagement.
+  Campaign tag  Optional. The tag is stored server-side against the link —
+                it never appears in the URL itself. Whatever link a target
+                opens, their session is recorded with that tag, so you can
+                attribute targets per wave/department later.
+  single-use    The link only works once (burned by the first human visitor
+                who passes the human check — scanner detonations do NOT burn
+                it). Use for high-value or forwarded-prone links.
+  Authorize params  Auto-filled from the target's defaults, stored
+                server-side. Leave as-is unless your engagement uses its own
+                application (hand-edits are honored; the auto-fill always
+                follows the selected base path). Hand-edited params are
+                validated at generation time: a redirect_uri that is not
+                the app's registered reply URL (e.g. the retired
+                portal.azure.com/signin/index/) is rejected on the spot with
+                the correct value in the message — never minted into a
+                lure that would fail in front of every target. Never paste
+                params saved from old notes; the auto-fill is the verified
+                set.
+
+Press Generate, then copy the URL.
+
+WHAT THE URL LOOKS LIKE (and why)
+  The generated URL is an opaque random link, e.g.
+      https://your-domain.example/x7k2p9ab12cd/9f3k2m8x1q...
+  It contains NO Microsoft path, NO client_id, NO campaign tag — nothing a
+  mail filter or URL scanner can signature. When a target opens it, they
+  first see a neutral "Security check" page (a human-verification step with
+  no Microsoft branding — this is deliberate: a branded check page is what
+  gets lookalike domains flagged as deceptive), then the real Microsoft
+  sign-in flow begins. Older full-length URLs (.../oauth2/...?client_id=)
+  from before this change keep working, but prefer opaque links: the
+  full-length form is a known phishing-URL pattern and gets domains flagged.
+
+BASE PATHS — WHO THEY ACCEPT AND HOW TAKEOVER WORKS FOR EACH
+  /common/oauth2/v2.0/authorize   (v2, standard)
+      Accepts: any email at the door, BUT the default app (Azure Portal) is
+      audience-restricted — personal accounts are rejected at the email step
+      ("You can't sign in here with a personal account"). In practice: use
+      for work/school targets; personal targets belong on /consumers.
+      Takeover: export cookies -> import on login.microsoftonline.com ->
+      open https://portal.azure.com — SSO signs you in, no password.
+
+  /organizations/oauth2/v2.0/authorize   (v2, corporate only)
+      Accepts: work/school accounts ONLY; personal accounts are rejected
+      with an error. Use when the campaign is exclusively corporate.
+      Takeover: same as above — import on login.microsoftonline.com, open
+      https://portal.azure.com (or https://www.office.com).
+
+  /consumers/oauth2/v2.0/authorize   (v2, personal only)
+      Accepts: personal Microsoft accounts ONLY (outlook.com, hotmail.com,
+      live.com); work/school accounts are rejected. The sign-in is the
+      familiar consumer page; passkey prompts can be skipped via
+      "Other ways to sign in". Email-code sign-in works end to end: if the
+      target chooses "Send code" (or is offered it), the code request and
+      the code entry both relay normally.
+      After the password the target LANDS INSIDE THE RELAY on the relayed
+      account.microsoft.com — never bounced to the real site. When
+      Microsoft allows silent sign-on for the account, that landing is
+      SIGNED IN (and the account app's own cookies are captured on top of
+      the MSA session); when Microsoft's risk engine demands a fresh
+      interactive sign-in (new-device step-up), the landing shows the
+      genuine signed-out account page instead — still on your domain, and
+      its "Sign in" link simply walks the target through the flow again.
+      Either way the capture is complete; the difference is cosmetic.
+      Takeover: export cookies -> import on login.live.com -> open
+      https://account.microsoft.com or https://www.outlook.com — the app
+      signs in silently with the captured session. (The in-relay replay
+      walk proves the session is alive; the landing into the account is
+      done from the imported cookies, because the consumer app only
+      completes sign-ins it started itself.)
+      Tokens: BY DESIGN this base captures no API token chain. The
+      single-use auth code is delivered to the relayed account app, which
+      redeems it server-side to sign the target in — that redemption is
+      what mints the app cookies we capture, and it never transits the
+      relay. Your dashboard records the landed code as vault proof (the
+      session's code flag), but there is nothing to redeem on your side:
+      the captured MSA session cookies + replay are the engagement
+      payload. The Token portfolio (live refresh-token chains) is a
+      work/school-base feature.
+
+  /common/oauth2/authorize   (v1, legacy)
+      The classic protocol endpoint (ARM resource flow). Same audience
+      behavior as /common v2 and the same takeover: import on
+      login.microsoftonline.com, open https://portal.azure.com.
+
+  Universal rules, whichever base you picked:
+    - Replay link first: it proves the session is still alive before you
+      spend time on an import.
+    - After importing, always start at the APP (portal.azure.com,
+      account.microsoft.com, ...), never at the sign-in host directly —
+      the app drives its own silent sign-on with the imported cookies.
+    - Replay/import BEFORE the target's next sign-in; a fresh login by the
+      target rotates the session and kills older captures.
+
+VICTIM EMAIL AUTO-FILL (evilginx-style /email suffix)
+  After generating, you may append the target's address to the very end of
+  the URL with a slash:
+
+    https://<your-domain>/common/oauth2/v2.0/authorize?...&scope=openid%20profile
+    + /finance.vp@client.example        <- appended by hand
+
+  Both spellings work — at the end of the URL (as above) or as the last path
+  segment (https://<your-domain>/common/oauth2/v2.0/authorize/finance.vp@client.example).
+  The relay strips the address before anything reaches the sign-in provider
+  (it would otherwise corrupt the request), then asks the provider to
+  pre-fill it — the sign-in page arrives showing the target's email already
+  entered; they proceed straight to the password step. No script injection,
+  the provider's own pre-fill mechanism does the work.
+  The address is recorded on the target's session as an "email" capture
+  (EM pill in the targets table, shown at the top of the target detail) —
+  the target has an identity in your dashboard before the password lands.
+  First address wins: if the same target later opens the lure with a
+  different suffix, the first one is kept.
+
+PERSONAL MICROSOFT ACCOUNTS (outlook.com / hotmail.com / live.com)
+  Use the /consumers base path for personal targets — the default work
+  app rejects personal emails at the email step, /consumers uses the
+  consumer app instead. What to expect on a personal-target session:
+
+  - The sign-in is the standard Microsoft account page (it hands off
+    through the relay automatically; the target never leaves your domain).
+  - Passkey targets: the relay tells Microsoft the browser cannot do
+    passkeys, so the target gets "Verify your email" with a
+    "Use your password" option instead of the passkey prompt. That page
+    is Microsoft's own — it looks exactly like this on a real new device.
+  - Passwordless targets (no password on the account): the password page
+    will always say "Password sign-in isn't available" — the account has
+    no password to steal. The working path is the emailed code: the
+    target clicks "Send a code", receives Microsoft's real email, and
+    types the code into the relay — the session completes through your
+    node and is captured in full. A target who completes via emailed
+    code is a full session capture, same as a password login.
+  - Whatever the target types is captured even when Microsoft rejects
+    it (wrong passwords are reuse intel).
+
+
+3. THE TARGETS TABLE
+--------------------
+One row per target (per visitor). Even when many targets open the SAME lure
+URL, each gets their own row, their own captures, their own timeline.
+
+  Target     Colored identity dot (unique per target — two targets never
+             share a color) plus the session id.
+  Lure       The entry path, plus:
+               - amber pill  = the campaign tag from the URL they opened
+               - green "xN targets" = how many targets opened THIS SAME url
+  Device     Browser and operating system (parsed from the target's user
+             agent) with their IP address below it. In the real world this
+             is your strongest differentiator: a phone and a laptop on the
+             same network share an IP but never a device chip.
+  Loot       What this session captured so far:
+               CR = credential fields (login, password, context)
+               CK = session cookies (ESTSAUTH etc. — these power replay)
+               TK = API tokens (id_token / access_token; only appear when a
+                    token response transits the relay — many flows deliver
+                    tokens off-lure, so TK is often 0; that is expected)
+               ST = page steps recorded (their click trail)
+  Status     LIVE = the IdP minted real authenticated session cookies
+             (replayable). CAPTURED = credentials secured but the session
+             did not complete (MFA pending, login rejected, ...).
+  Arrived    Exact clock time the target first hit the lure.
+  Last seen  When this target last touched the relay.
+
+
+4. OPENING A TARGET (CLICK A ROW)
+---------------------------------
+The row expands in place with everything about that one target:
+
+  CREDENTIALS   First, always. Username/email and password in large type,
+                then flow context fields.
+  TARGET        IP, browser, OS, device, campaign tag, first/last seen, lure.
+  ACTIVITY      The target's page steps, newest first — the click trail the
+                relay recorded (lure hit, each form submission that rendered
+                a page). Refreshes live as they move.
+  SESSION COOKIES  The captured session cookies. These are what make replay
+                possible.
+  TOKENS        API token captures, when present (see TK note above).
+
+Only one target expands at a time; click again to close, click another row
+to switch. The expansion survives live updates.
+
+
+5. COOKIES vs TOKENS (the short version)
+----------------------------------------
+  Cookies  = the browser's session at the IdP (ESTSAUTH, ...). Steal these
+             and you can resume the session. This is what "session replay"
+             uses.
+  Tokens   = API credentials (id_token, access_token, refresh_token) issued
+             for an app. Captured only when a token response crosses your
+             relay; when present they are shown in TOKENS and counted in TK.
+
+A single target usually captures many cookies and zero tokens — that is
+normal for most flows, not a malfunction.
+
+
+6. REPLAY (session takeover)
+----------------------------
+"replay" mints a single-use link (10 minutes). Opening it applies the
+captured session cookies in your browser ON YOUR NODE's domain and shows
+a verification page: it asks the IdP, server-side, whether the session is
+still honored, then tells you "verified live" or "rotated/expired — send
+a fresh lure". Notes:
+
+  - Opening the link is the takeover — the dashboard itself never turns
+    into the target's screen. Nothing visible happens until you open it.
+  - "single use, 10 min" describes the LINK, not the session: it works
+    once, within 10 minutes of clicking replay. The captured session
+    itself usually stays valid for hours to days — just press replay
+    again for a fresh link.
+  - Replay promptly. The IdP rotates the persistent session on every NEW
+    sign-in: each fresh login by the target invalidates sessions captured
+    before it. First replay wins.
+  - "Stay signed in?" is answered automatically. The relay clicks Yes on
+    Microsoft's KMSI prompt on every flavor, so captures always include the
+    persistent cookies (ESTSAUTHPERSISTENT / __Host-MSAAUTHP). Exports and
+    replays carry the original cookie lifetimes — imported persistent
+    cookies survive YOUR browser restarts exactly like the target's own.
+    Honest limit: Microsoft decides WHETHER the prompt appears at all. On
+    work/school it follows tenant policy; on personal accounts it is
+    risk-based and often skipped — then the capture is browser-session
+    scoped (still replayable for hours to days, but no persistent cookie).
+    No tool can force the prompt or the persistent cookie from the client
+    side — Microsoft ignores injected KMSI fields (verified on the wire).
+    The guaranteed lever is tenant-side: ask the customer's IT to enable
+    "Keep me signed in" + a long sign-in frequency (prep checklist, §6).
+  - Walking the relay after replay: your browser is marked as the operator
+    for 30 minutes, so the silent sign-on redirect is allowed to complete
+    into the real app (portal, account page) signed in as the target —
+    the anti-leak bounce that stops victims does not apply to you.
+  - The verification page is the honest picture of session health. If you
+    prefer manual control, "export cookies" against the real domains does
+    the same job.
+  - TOKEN PROTECTION tenants: if an app (notably the Azure portal)
+    identifies the target — name or email pre-filled — yet still refuses
+    to complete sign-in and bounces to a fresh login, the tenant enforces
+    Entra Token Protection (device-bound sessions). Cookie replay into
+    that app is blocked BY DESIGN of the control; no relay can satisfy it.
+    Record it as a positive finding for the report and target apps the
+    policy does not cover.
+
+
+7. EXPORT COOKIES (real-domain import)
+--------------------------------------
+THE EXACT STEPS — follow in order, per target:
+
+  Work/school target (session lives on login.microsoftonline.com):
+    1. In the export panel click "copy json — login.microsoftonline.com".
+    2. Open a NEW tab on https://login.microsoftonline.com (any page).
+    3. Cookie-Editor icon -> Import -> paste -> confirm.
+    4. Open https://portal.azure.com — you arrive signed in as the target.
+
+  Personal target (session lives on login.live.com):
+    1. In the export panel click "copy json — login.live.com".
+    2. Open a NEW tab on https://login.live.com.
+    3. Cookie-Editor icon -> Import -> paste -> confirm.
+    4. Open https://account.microsoft.com (or https://www.outlook.com).
+    5. If Microsoft shows "Help us protect your account" / asks to send a
+       code to the recovery email or phone: the session WAS accepted — this
+       is Microsoft's one-time new-device check. Enter the code (for your
+       test accounts it goes to YOUR recovery mailbox/phone) and you land
+       signed in. Skipping this step is not possible on a fresh browser;
+       it is proof the takeover worked, not a failure.
+
+  Session spans BOTH hosts (some flows set cookies on each)? Repeat the
+  two import halves: each site's JSON goes in on its own tab. Rows that
+  belong to the other site error out harmlessly ("Failed to parse or set
+  cookie named X") — the cookies you need are the ones that landed.
+
+"export cookies" produces two copy-ready formats:
+
+  copy netscape           classic cookie.txt (Netscape format)
+  copy cookie-editor json JSON for the Cookie-Editor browser extension
+  copy tokens             JSON of captured API tokens (id_token /
+                          access_token), shown only when tokens exist
+
+The domain override box is OPTIONAL. Leave it blank: each cookie is exported
+for the upstream host that set it (e.g. .login.microsoftonline.com) — import
+on the real site (open the site, import, then visit the portal) and single
+sign-on carries you in with no password. Set an override only to force every
+cookie onto one domain (e.g. your lure domain for kit-side replay testing).
+
+COOKIE-EDITOR IMPORT — read this first (two errors you may meet, both normal):
+
+Chrome only lets an extension set cookies for the site you are currently
+ON. A captured session spans TWO Microsoft hosts (login.microsoftonline.com
+and login.live.com), so one import can never place every cookie — the ones
+for the other host fail. Import per site instead:
+
+  1. Open a tab on the FIRST host, e.g. https://login.live.com
+  2. Cookie-Editor icon -> Import -> paste the JSON for THAT host
+     (the export offers per-site copy buttons: "copy json — login.live.com"
+     etc. — those give a zero-error import. Pasting the combined JSON also
+     works; the other site's rows just error out harmlessly.)
+  3. Repeat on the second host (https://login.microsoftonline.com) with
+     its JSON.
+  4. Open the APP — https://portal.azure.com for work/school targets,
+     https://account.microsoft.com or https://www.outlook.com for personal
+     ones. The app drives its own silent sign-on with the imported cookies.
+
+Error 1 — "Failed to parse or set cookie named X" (or "permission denied"):
+that cookie belongs to a DIFFERENT site than the tab you are on. Not a
+broken export — switch to the matching tab/button, or ignore it if the
+cookies you needed already landed.
+
+Error 2 — after importing, Microsoft asks to "verify it's you" (send a code
+to the recovery email/phone): the session WAS accepted — this is Microsoft's
+new-device check on a valid session, triggered because your browser is a
+device the account has never seen. Complete it once (the code goes to the
+target's recovery address — in a simulation, your own test mailbox) and the
+session sticks. Seeing this page instead of a login form is actually proof
+the imported session authenticated.
+
+(The Netscape format has no per-site check in curl/scripts, which is why it
+"just works" there.)
+
+Newest captures appear at capture time; the export always reflects the
+current vault. It mirrors the target's FINAL cookie jar: rotated cookies
+export once with their last value, and cookies the IdP deleted are omitted.
+
+Personal Microsoft accounts (outlook.com/hotmail.com): the session lives in
+__Host-MSAAUTH / __Host-MSAAUTHP. Browsers reject __Host- cookies that carry
+a domain, so these two export HOST-ONLY (url field, no domain). If your
+cookie editor still errors on the __Host- rows, use the replay link instead —
+it applies the same jar server-side and needs no import.
+
+
+8. LURES AND CAPTCHA
+--------------------
+  Lures    Entry paths served on your domain. Uncheck to stop routing new
+           visitors on a path without stopping the node.
+  Captcha  Solver status for relayed challenges. "kill switch" disables the
+           solver entirely (all challenges are then victim-solved or passed
+           through).
+
+TURNSTILE PRE-GATE (Cloudflare)
+  When your node has turnstile_site_key + turnstile_secret configured
+  (installation step B3 in the install guide), every visitor — including
+  anyone opening a replay link — first sees a plain "Security check" page
+  with a Cloudflare human check. Only after solving do they reach the lure;
+  scanners, sandboxes, and chat-app link-preview bots never create target
+  rows. Clearance lasts 24 h per browser. Your /console is never gated.
+  Victim-facing effect: one extra click before the sign-in page — expected
+  and trusted by targets (it looks like standard Cloudflare protection).
+  If the check page shows "temporarily unavailable", Cloudflare is
+  unreachable from your node; it retries, and you can lift the gate by
+  clearing the two config keys and restarting.
+
+
+9. ANALYTICS
+------------
+Live totals: sessions, live, captured, denials. Capture-kind totals
+(credentials / cookies / page steps / tokens), per-lure session counts, and
+an hourly activity bar chart.
+
+
+10. TROUBLESHOOTING
+-------------------
+  "unauthorized" on login   license key wrong, expired, or revoked — ask
+                            me for a fresh key (I can resend your
+                            original from the admin panel).
+  RED BANNER: "Domain       Your configured public domain does not
+  configuration problem"    resolve, resolves to a different IP, or your
+                            certificate doesn't cover it. Until fixed,
+                            every lure URL you generate is dead: visitors
+                            pass the human check, then their browser dies
+                            on a hostname that goes nowhere (looks like a
+                            blank page). Fix the DNS A record (grey
+                            cloud) to point at your VPS IP, and/or
+                            reissue the certificate for exactly the
+                            configured hostname; the banner clears itself
+                            within a minute of the fix.
+  Node offline              the control plane may be unreachable or the
+                            license expired; the node wipes itself on
+                            revocation and waits for a new license.
+  Session replays but the  tenant Conditional Access / MFA policy demands
+  portal asks for MFA      fresh authentication — a finding, not a bug:
+                           the stolen session still proves SSO and token
+                           access, but the tenant gates sensitive apps.
+  Old sessions replay as   Microsoft rotated the session after newer logins.
+  signed-out               Capture early, replay promptly.
+
+
+11. SECURITY NOTES
+------------------
+  - Your license key is a 256-bit secret. My control plane stores only
+    its hash; if it is lost, I re-issue a new one for you.
+  - Capture values are AES-GCM encrypted at rest on your node.
+  - Everything in this console is authorized-penetration-test tooling: use
+    only against targets you are engaged and permitted to test.
+
+Questions / issues: contact me — your operator, the person who issued
+your license.

@@ -1,0 +1,9 @@
+.DS_Store
+*.db
+*.db-shm
+*.db-wal
+*.key
+*.token
+minnow-node
+/server-data/
+/DESIGN.md
